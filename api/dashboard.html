@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>SDN Smart Contract Dashboard</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Courier New', monospace;
+      background: #0a0e1a;
+      color: #c8d6e5;
+      padding: 20px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #1e3a5f;
+      padding-bottom: 12px;
+      margin-bottom: 20px;
+    }
+    header h1 { color: #00d4ff; font-size: 20px; }
+    #live-badge {
+      background: #003300;
+      color: #00ff88;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%,100% { opacity: 1; }
+      50%      { opacity: 0.5; }
+    }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .card {
+      background: #111827;
+      border: 1px solid #1e3a5f;
+      border-radius: 8px;
+      padding: 16px;
+      text-align: center;
+    }
+    .card .label { font-size: 11px; color: #6b7280; text-transform: uppercase; }
+    .card .value { font-size: 28px; font-weight: bold; margin-top: 4px; }
+    .card.blue  .value { color: #00d4ff; }
+    .card.green .value { color: #00ff88; }
+    .card.red   .value { color: #ff4444; }
+    .card.amber .value { color: #fbbf24; }
+    #bc-status {
+      background: #111827;
+      border: 1px solid #1e3a5f;
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin-bottom: 20px;
+      font-size: 12px;
+      display: flex;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+    #bc-status span { color: #6b7280; }
+    #bc-status b    { color: #00d4ff; }
+    #topo {
+      background: #111827;
+      border: 1px solid #1e3a5f;
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 20px;
+      text-align: center;
+    }
+    .section { margin-bottom: 24px; }
+    .section h2 {
+      color: #00ff88;
+      font-size: 14px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 10px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid #1e3a5f;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th {
+      background: #111827;
+      color: #6b7280;
+      padding: 8px 12px;
+      text-align: left;
+      font-weight: normal;
+      text-transform: uppercase;
+      font-size: 11px;
+    }
+    td { padding: 8px 12px; border-bottom: 1px solid #1a2744; }
+    tr:hover td { background: #111827; }
+    .BLOCK  { color: #ff4444; font-weight: bold; }
+    .ALLOW  { color: #00ff88; font-weight: bold; }
+    .badge  {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+    }
+    .badge.ok      { background: #052e16; color: #00ff88; }
+    .badge.bad     { background: #2d0707; color: #ff4444; }
+    .badge.pending { background: #2d1f07; color: #fbbf24; }
+    #audit-list {
+      max-height: 250px;
+      overflow-y: auto;
+      background: #0d1117;
+      border: 1px solid #1e3a5f;
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 12px;
+    }
+    .audit-entry {
+      padding: 5px 0;
+      border-bottom: 1px solid #1a2744;
+      display: grid;
+      grid-template-columns: 100px 200px 1fr;
+      gap: 10px;
+    }
+    .audit-entry .time { color: #6b7280; }
+    .audit-entry .act  { color: #fbbf24; }
+    .audit-entry .ips  { color: #c8d6e5; }
+    .error-msg {
+      background: #2d0707;
+      color: #ff4444;
+      padding: 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      margin: 5px 0;
+    }
+    footer {
+      text-align: center;
+      color: #374151;
+      font-size: 11px;
+      margin-top: 20px;
+      padding-top: 10px;
+      border-top: 1px solid #1e3a5f;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>⛓ SDN Smart Contract Dashboard</h1>
+  <div style="display:flex;gap:12px;align-items:center">
+    <span id="last-update" style="font-size:12px;color:#6b7280"></span>
+    <span id="live-badge">● LIVE</span>
+  </div>
+</header>
+
+<!-- Stat Cards -->
+<div class="stats">
+  <div class="card blue">
+    <div class="label">Bloc Actuel</div>
+    <div class="value" id="s-block">—</div>
+  </div>
+  <div class="card green">
+    <div class="label">Politiques Actives</div>
+    <div class="value" id="s-policies">—</div>
+  </div>
+  <div class="card red">
+    <div class="label">Violations</div>
+    <div class="value" id="s-violations">—</div>
+  </div>
+  <div class="card amber">
+    <div class="label">Audit Logs</div>
+    <div class="value" id="s-audits">—</div>
+  </div>
+</div>
+
+<!-- Blockchain Status -->
+<div id="bc-status">
+  <div><span>Statut : </span><b id="bc-conn">Chargement...</b></div>
+  <div><span>Contrat : </span><b id="bc-addr" style="font-size:11px">—</b></div>
+  <div><span>Réseau : </span><b>Ganache Local :8545</b></div>
+  <div><span>Machines : </span><b>HEMANT 192.168.48.135 ↔ SAAD 192.168.48.134</b></div>
+</div>
+
+<!-- Topologie SVG -->
+<div id="topo">
+  <svg width="100%" viewBox="0 0 680 190">
+    <!-- S1 Core -->
+    <rect x="270" y="10" width="140" height="38" rx="6"
+          fill="#1e3a5f" stroke="#00d4ff" stroke-width="1.5"/>
+    <text x="340" y="34" text-anchor="middle"
+          fill="#00d4ff" font-size="13" font-family="Courier New">S1 — Core</text>
+
+    <!-- S2 DMZ -->
+    <rect x="80" y="90" width="140" height="38" rx="6"
+          fill="#1e3a5f" stroke="#fbbf24" stroke-width="1.5"/>
+    <text x="150" y="114" text-anchor="middle"
+          fill="#fbbf24" font-size="13" font-family="Courier New">S2 — DMZ</text>
+
+    <!-- S3 Access -->
+    <rect x="460" y="90" width="140" height="38" rx="6"
+          fill="#1e3a5f" stroke="#00ff88" stroke-width="1.5"/>
+    <text x="530" y="114" text-anchor="middle"
+          fill="#00ff88" font-size="13" font-family="Courier New">S3 — Access</text>
+
+    <!-- Liens switches -->
+    <line x1="270" y1="48" x2="220" y2="90"
+          stroke="#4b5563" stroke-width="2"/>
+    <line x1="410" y1="48" x2="460" y2="90"
+          stroke="#4b5563" stroke-width="2"/>
+
+    <!-- Hôtes S1 (Core) -->
+    <circle cx="270" cy="165" r="16" fill="#1a2744" stroke="#00d4ff" stroke-width="1"/>
+    <text x="270" y="169" text-anchor="middle"
+          fill="#00d4ff" font-size="9" font-family="Courier New">srv1</text>
+    <text x="270" y="187" text-anchor="middle"
+          fill="#6b7280" font-size="9" font-family="Courier New">10.0.0.10</text>
+    <line x1="290" y1="128" x2="270" y2="149"
+          stroke="#4b5563" stroke-width="1"/>
+
+    <circle cx="410" cy="165" r="16" fill="#1a2744" stroke="#00d4ff" stroke-width="1"/>
+    <text x="410" y="169" text-anchor="middle"
+          fill="#00d4ff" font-size="9" font-family="Courier New">srv2</text>
+    <text x="410" y="187" text-anchor="middle"
+          fill="#6b7280" font-size="9" font-family="Courier New">10.0.0.11</text>
+    <line x1="390" y1="128" x2="410" y2="149"
+          stroke="#4b5563" stroke-width="1"/>
+
+    <!-- Hôtes S2 (DMZ) -->
+    <circle cx="70" cy="165" r="16" fill="#1a2744" stroke="#fbbf24" stroke-width="1"/>
+    <text x="70" y="169" text-anchor="middle"
+          fill="#fbbf24" font-size="9" font-family="Courier New">dmz1</text>
+    <text x="70" y="187" text-anchor="middle"
+          fill="#6b7280" font-size="9" font-family="Courier New">10.0.0.20</text>
+    <line x1="110" y1="128" x2="70" y2="149"
+          stroke="#4b5563" stroke-width="1"/>
+
+    <circle cx="190" cy="165" r="16" fill="#1a2744" stroke="#fbbf24" stroke-width="1"/>
+    <text x="190" y="169" text-anchor="middle"
+          fill="#fbbf24" font-size="9" font-family="Courier New">dmz2</text>
+    <text x="190" y="187" text-anchor="middle"
+          fill="#6b7280" font-size="9" font-family="Courier New">10.0.0.21</text>
+    <line x1="170" y1="128" x2="190" y2="149"
+          stroke="#4b5563" stroke-width="1"/>
+
+    <!-- Hôtes S3 (Access) -->
+    <circle cx="440" cy="165" r="16" fill="#1a2744" stroke="#00ff88" stroke-width="1"/>
+    <text x="440" y="169" text-anchor="middle"
+          fill="#00ff88" font-size="9" font-family="Courier New">h1</text>
+    <text x="440" y="187" text-anchor="middle"
+          fill="#6b7280" font-size="9" font-family="Courier New">10.0.0.1</text>
+    <line x1="490" y1="128" x2="440" y2="149"
+          stroke="#4b5563" stroke-width="1"/>
+
+    <circle cx="510" cy="165" r="16" fill="#1a2744" stroke="#00ff88" stroke-width="1"/>
+    <text x="510" y="169" text-anchor="middle"
+          fill="#00ff88" font-size="9" font-family="Courier New">h2</text>
+    <text x="510" y="187" text-anchor="middle"
+          fill="#6b7280" font-size="9" font-family="Courier New">10.0.0.2</text>
+    <line x1="510" y1="128" x2="510" y2="149"
+          stroke="#4b5563" stroke-width="1"/>
+
+    <circle cx="580" cy="165" r="16" fill="#1a2744" stroke="#00ff88" stroke-width="1"/>
+    <text x="580" y="169" text-anchor="middle"
+          fill="#00ff88" font-size="9" font-family="Courier New">h3</text>
+    <text x="580" y="187" text-anchor="middle"
+          fill="#6b7280" font-size="9" font-family="Courier New">10.0.0.3</text>
+    <line x1="560" y1="128" x2="580" y2="149"
+          stroke="#4b5563" stroke-width="1"/>
+
+    <!-- Attaquant -->
+    <circle cx="648" cy="165" r="16" fill="#2d0707" stroke="#ff4444" stroke-width="1.5"/>
+    <text x="648" y="169" text-anchor="middle"
+          fill="#ff4444" font-size="9" font-family="Courier New">att</text>
+    <text x="648" y="187" text-anchor="middle"
+          fill="#ff4444" font-size="9" font-family="Courier New">10.0.0.99</text>
+    <line x1="600" y1="128" x2="648" y2="149"
+          stroke="#ff4444" stroke-width="1" stroke-dasharray="4 3"/>
+
+    <!-- Faucet Controller -->
+    <rect x="290" y="155" width="100" height="24" rx="4"
+          fill="#0a0e1a" stroke="#7c3aed" stroke-width="1"/>
+    <text x="340" y="171" text-anchor="middle"
+          fill="#a78bfa" font-size="10" font-family="Courier New">Faucet :6653</text>
+    <line x1="340" y1="48" x2="340" y2="155"
+          stroke="#7c3aed" stroke-width="1" stroke-dasharray="3 3"/>
+  </svg>
+</div>
+
+<!-- Politiques -->
+<div class="section">
+  <h2>📋 Politiques Réseau
+    <span id="policy-count"
+          style="color:#6b7280;font-size:11px;font-weight:normal;margin-left:8px">
+      (chargement...)
+    </span>
+  </h2>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>IP Source</th>
+        <th>IP Destination</th>
+        <th>Action</th>
+        <th>Statut</th>
+      </tr>
+    </thead>
+    <tbody id="tbl-policies">
+      <tr><td colspan="5" style="color:#6b7280;text-align:center">
+        Chargement...
+      </td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- Violations -->
+<div class="section">
+  <h2>🚨 Violations Détectées
+    <span id="violation-count"
+          style="color:#6b7280;font-size:11px;font-weight:normal;margin-left:8px">
+      (chargement...)
+    </span>
+  </h2>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>IP Source</th>
+        <th>IP Destination</th>
+        <th>Description</th>
+        <th>Statut</th>
+      </tr>
+    </thead>
+    <tbody id="tbl-violations">
+      <tr><td colspan="5" style="color:#6b7280;text-align:center">
+        Chargement...
+      </td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- Audit Trail -->
+<div class="section">
+  <h2>🔍 Audit Trail Blockchain
+    <span id="audit-count"
+          style="color:#6b7280;font-size:11px;font-weight:normal;margin-left:8px">
+      (chargement...)
+    </span>
+  </h2>
+  <div id="audit-list">
+    <div style="color:#6b7280;padding:8px">Chargement...</div>
+  </div>
+</div>
+
+<footer>
+  SDN Smart Contract — Saad Lakzit & Omar Chouhani —
+  Encadré par Dr. Bakraouy Zineb — Auto-refresh 5s
+</footer>
+
+<script>
+  // ── Configuration ─────────────────────────────────────────
+  // Changer cette IP si vous ouvrez depuis HEMANT
+  const API = window.location.origin;
+
+  // ── Utilitaires ───────────────────────────────────────────
+  function formatTime(epoch) {
+    if (!epoch) return '—';
+    return new Date(epoch * 1000).toLocaleTimeString('fr-FR');
+  }
+
+  function formatAction(action) {
+    if (!action) return '—';
+    const a = action.toUpperCase();
+    if (a.includes('BLOCK')) return `<span class="BLOCK">BLOCK</span>`;
+    if (a.includes('ALLOW')) return `<span class="ALLOW">ALLOW</span>`;
+    return `<span style="color:#fbbf24">${action}</span>`;
+  }
+
+  // ── Chargement données ────────────────────────────────────
+  async function fetchJSON(url) {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json();
+  }
+
+  async function loadStatus() {
+    const data = await fetchJSON(`${API}/status`);
+    document.getElementById('s-block').textContent =
+      data.block ?? '—';
+    document.getElementById('bc-conn').textContent =
+      data.connected ? '🟢 Connectée' : '🔴 Déconnectée';
+    document.getElementById('bc-addr').textContent =
+      data.contract ?? '—';
+  }
+
+  async function loadPolicies() {
+    const data = await fetchJSON(`${API}/get_policies`);
+    const policies = data.policies || [];
+    const active   = policies.filter(p => p.active).length;
+
+    document.getElementById('s-policies').textContent = active;
+    document.getElementById('policy-count').textContent =
+      `(${active} actives / ${policies.length} total)`;
+
+    if (policies.length === 0) {
+      document.getElementById('tbl-policies').innerHTML =
+        '<tr><td colspan="5" style="color:#6b7280;text-align:center">' +
+        'Aucune politique</td></tr>';
+      return;
+    }
+
+    document.getElementById('tbl-policies').innerHTML =
+      policies.map(p => `
+        <tr>
+          <td style="color:#6b7280">${p.id}</td>
+          <td>${p.srcIP}</td>
+          <td>${p.dstIP}</td>
+          <td>${formatAction(p.action)}</td>
+          <td>
+            <span class="badge ${p.active ? 'ok' : 'bad'}">
+              ${p.active ? 'Actif' : 'Inactif'}
+            </span>
+          </td>
+        </tr>`).join('');
+  }
+
+  async function loadViolations() {
+    const data       = await fetchJSON(`${API}/get_violations`);
+    const violations = data.violations || [];
+
+    document.getElementById('s-violations').textContent =
+      violations.length;
+    document.getElementById('violation-count').textContent =
+      `(${violations.length} total)`;
+
+    if (violations.length === 0) {
+      document.getElementById('tbl-violations').innerHTML =
+        '<tr><td colspan="5" style="color:#6b7280;text-align:center">' +
+        'Aucune violation détectée</td></tr>';
+      return;
+    }
+
+    // Afficher les plus récentes en premier
+    document.getElementById('tbl-violations').innerHTML =
+      [...violations].reverse().map(v => `
+        <tr>
+          <td style="color:#6b7280">${v.id}</td>
+          <td style="color:#ff4444;font-weight:bold">${v.srcIP}</td>
+          <td>${v.dstIP}</td>
+          <td style="font-size:12px">${v.description}</td>
+          <td>
+            <span class="badge ${v.handled ? 'ok' : 'pending'}">
+              ${v.handled ? '✅ Traité' : '⏳ En attente'}
+            </span>
+          </td>
+        </tr>`).join('');
+  }
+
+  async function loadAuditLogs() {
+    const data = await fetchJSON(`${API}/get_audit_logs`);
+    const logs = data.logs || [];
+
+    document.getElementById('s-audits').textContent = logs.length;
+    document.getElementById('audit-count').textContent =
+      `(${logs.length} entrées)`;
+
+    if (logs.length === 0) {
+      document.getElementById('audit-list').innerHTML =
+        '<div style="color:#6b7280;padding:8px">Aucun log</div>';
+      return;
+    }
+
+    // Afficher les plus récents en premier
+    document.getElementById('audit-list').innerHTML =
+      [...logs].reverse().map(l => `
+        <div class="audit-entry">
+          <span class="time">${formatTime(l.timestamp)}</span>
+          <span class="act">${l.action}</span>
+          <span class="ips">${l.srcIP} → ${l.dstIP}</span>
+        </div>`).join('');
+  }
+
+  // ── Chargement principal ──────────────────────────────────
+  async function loadAll() {
+    try {
+      await Promise.all([
+        loadStatus(),
+        loadPolicies(),
+        loadViolations(),
+        loadAuditLogs()
+      ]);
+      document.getElementById('last-update').textContent =
+        'Mis à jour: ' + new Date().toLocaleTimeString('fr-FR');
+    } catch(e) {
+      document.getElementById('bc-conn').textContent =
+        '🔴 API inaccessible — ' + e.message;
+      console.error('Dashboard error:', e);
+    }
+  }
+
+  // ── Lancement + refresh automatique ──────────────────────
+  loadAll();
+  setInterval(loadAll, 5000);
+</script>
+</body>
+</html>
